@@ -33,7 +33,7 @@ export const RotaShiftController = {
   getById: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const business = RotaUtils.requireObjectId(req.query.business, 'business');
-      const id = RotaUtils.requireObjectId(req.params.id, 'id');
+      const id = RotaUtils.requireObjectId((req.params.id as string), 'id');
 
       const result = await RotaShiftService.getById(id, business);
       res.status(200).json({
@@ -49,7 +49,7 @@ export const RotaShiftController = {
   update: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const business = RotaUtils.requireObjectId(req.query.business, 'business');
-      const id = RotaUtils.requireObjectId(req.params.id, 'id');
+      const id = RotaUtils.requireObjectId((req.params.id as string), 'id');
 
       const result = await RotaShiftService.update(id, business, req.body);
       res.status(200).json({
@@ -65,7 +65,7 @@ export const RotaShiftController = {
   remove: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const business = RotaUtils.requireObjectId(req.query.business, 'business');
-      const id = RotaUtils.requireObjectId(req.params.id, 'id');
+      const id = RotaUtils.requireObjectId((req.params.id as string), 'id');
 
       const result = await RotaShiftService.remove(id, business);
       res.status(200).json({
@@ -76,5 +76,33 @@ export const RotaShiftController = {
     } catch (err) {
       next(err);
     }
+  },
+
+  // ── Absence cover ──────────────────────────────────────────────────────
+  requestCover: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const business = RotaUtils.requireObjectId(req.query.business, 'business');
+      const id = RotaUtils.requireObjectId((req.params.id as string), 'id');
+      const result = await RotaShiftService.requestCover(id, business, req.body);
+      res.status(200).json({ success: true, message: 'Cover requested', data: result });
+    } catch (err) { next(err); }
+  },
+
+  assignCover: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const business = RotaUtils.requireObjectId(req.query.business, 'business');
+      const id = RotaUtils.requireObjectId((req.params.id as string), 'id');
+      const result = await RotaShiftService.assignCover(id, business, req.body);
+      res.status(200).json({ success: true, message: 'Cover assigned', data: result });
+    } catch (err) { next(err); }
+  },
+
+  availableForCover: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const business = RotaUtils.requireObjectId(req.query.business, 'business');
+      const id = RotaUtils.requireObjectId((req.params.id as string), 'id');
+      const result = await RotaShiftService.availableForCover(id, business);
+      res.status(200).json({ success: true, message: 'Available staff resolved', data: result });
+    } catch (err) { next(err); }
   },
 };

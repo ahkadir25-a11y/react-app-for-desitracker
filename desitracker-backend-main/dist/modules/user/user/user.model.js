@@ -66,8 +66,8 @@ const userSchema = new mongoose_1.default.Schema({
     role: {
         type: String,
         enum: {
-            values: ['user', 'admin', 'business_owner'],
-            message: '{VALUE} is not a valid role. Allowed roles are: user, admin, business_owner.',
+            values: ['user', 'admin', 'business_owner', 'staff'],
+            message: '{VALUE} is not a valid role. Allowed roles are: user, admin, business_owner, staff.',
         },
         default: 'business_owner',
     },
@@ -76,6 +76,7 @@ const userSchema = new mongoose_1.default.Schema({
     },
     isBlocked: { type: Boolean, default: false },
     isDeleted: { type: Boolean, default: false },
+    expoPushToken: { type: String, default: null },
 }, {
     timestamps: true,
     toJSON: {
@@ -88,10 +89,11 @@ const userSchema = new mongoose_1.default.Schema({
 // Hash password before save
 userSchema.pre('validate', function (next) {
     return __awaiter(this, void 0, void 0, function* () {
-        if (!this.isModified('password')) {
+        const user = this;
+        if (!user.isModified('password')) {
             return next();
         }
-        this.password = yield (0, bcryptHelper_1.hashPassword)(this.password);
+        user.password = yield (0, bcryptHelper_1.hashPassword)(user.password);
         next();
     });
 });

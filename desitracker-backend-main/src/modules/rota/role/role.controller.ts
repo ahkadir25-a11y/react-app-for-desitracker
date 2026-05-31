@@ -33,7 +33,7 @@ export const RotaRoleController = {
   getById: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const business = RotaUtils.requireObjectId(req.query.business, 'business');
-      const id = RotaUtils.requireObjectId(req.params.id, 'id');
+      const id = RotaUtils.requireObjectId((req.params.id as string), 'id');
 
       const result = await RotaRoleService.getById(id, business);
       res.status(200).json({
@@ -49,7 +49,7 @@ export const RotaRoleController = {
   update: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const business = RotaUtils.requireObjectId(req.query.business, 'business');
-      const id = RotaUtils.requireObjectId(req.params.id, 'id');
+      const id = RotaUtils.requireObjectId((req.params.id as string), 'id');
 
       const result = await RotaRoleService.update(id, business, req.body);
       res.status(200).json({
@@ -65,7 +65,7 @@ export const RotaRoleController = {
   remove: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const business = RotaUtils.requireObjectId(req.query.business, 'business');
-      const id = RotaUtils.requireObjectId(req.params.id, 'id');
+      const id = RotaUtils.requireObjectId((req.params.id as string), 'id');
 
       const result = await RotaRoleService.remove(id, business);
       res.status(200).json({

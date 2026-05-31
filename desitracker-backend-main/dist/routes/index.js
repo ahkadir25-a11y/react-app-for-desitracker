@@ -1,4 +1,7 @@
 "use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
 Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = require("express");
 const visitorCount_api_1 = require("../modules/analytics/businessVisitorCount/visitorCount.api");
@@ -20,6 +23,12 @@ const fridge_api_1 = require("../modules/fridge/fridge.api"); // Import fridge r
 const rota_api_1 = require("../modules/rota/rota.api");
 const productOption_api_1 = require("../modules/product/productOption.api");
 const order_api_1 = require("../modules/order/order.api");
+const inventory_api_1 = require("../modules/inventory/inventory.api");
+const eodReport_api_1 = require("../modules/eod/eodReport.api");
+const dinein_api_1 = require("../modules/dinein/dinein.api");
+const activity_api_1 = require("../modules/activity/activity.api");
+const table_route_1 = require("../modules/table/table.route");
+const booking_api_1 = __importDefault(require("../modules/booking/booking.api"));
 const router = (0, express_1.Router)();
 const moduleRoutes = [
     {
@@ -94,6 +103,30 @@ const moduleRoutes = [
     {
         path: '/orders',
         route: order_api_1.OrderRoutes,
+    },
+    {
+        path: '/inventory',
+        route: inventory_api_1.InventoryRoutes,
+    },
+    {
+        path: '/eod',
+        route: eodReport_api_1.EODRoutes,
+    },
+    {
+        path: '/dinein',
+        route: dinein_api_1.DineInRoutes,
+    },
+    {
+        path: '/activity',
+        route: activity_api_1.ActivityRoutes,
+    },
+    {
+        path: '/tables',
+        route: table_route_1.TableRoutes,
+    },
+    {
+        path: '/booking',
+        route: booking_api_1.default,
     },
 ];
 moduleRoutes.forEach((routeObj) => router.use(routeObj.path, routeObj.route));

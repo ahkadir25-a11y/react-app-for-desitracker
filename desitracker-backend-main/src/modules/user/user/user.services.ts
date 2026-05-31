@@ -66,10 +66,34 @@ const getUserDetails = async (userId: string) => {
 };
 
 // Update User
-const updateUser = async (userId: string, payload: Partial<TUser>) => {
+const updateUser = async (userId: string, payload: Partial<TUser> & { currentPassword?: string }) => {
   try {
-    const userData = { ...payload, profilePic: payload?.profilePicUrl };
-    console.log(userData);
+    // Security: changing email requires the current password. Without this,
+    // a stolen session lets an attacker swap the email and take over the
+    // account via forgot-password.
+    const existing = await User.findById(userId).select('+password +email');
+    if (!existing) throw new AppError(404, 'User is not found!');
+
+    const wantsEmailChange =
+      typeof payload.email === 'string' &&
+      payload.email.toLowerCase() !== (existing.email || '').toLowerCase();
+
+    if (wantsEmailChange) {
+      const current = payload.currentPassword;
+      if (!current) {
+        throw new AppError(401, 'Current password is required to change your email.');
+      }
+      const bcrypt = await import('bcrypt');
+      const ok = await bcrypt.compare(current, (existing as any).password || '');
+      if (!ok) throw new AppError(401, 'Current password is incorrect.');
+    }
+
+    // Strip the proof so we never persist it on the user doc.
+    // Also strip `password` and `role` — password changes must go through the
+    // dedicated change-password flow (which requires oldPassword), and role
+    // must not be self-elevated via this endpoint.
+    const { currentPassword, password, role, ...rest } = payload as any;
+    const userData: any = { ...rest, profilePic: (payload as any)?.profilePicUrl };
 
     const result = await User.findByIdAndUpdate(userId, userData, {
       new: true,
@@ -82,9 +106,8 @@ const updateUser = async (userId: string, payload: Partial<TUser>) => {
 
     return result;
   } catch (error) {
-    // Handle specific errors (optional)
     console.error('Error updating user:', error);
-    throw error; // Re-throw error for upstream handling
+    throw error;
   }
 };
 
@@ -131,13 +154,11 @@ const updatePassword = async (userId: string, payload: TChangePassword) => {
   };
 };
 
-// Delete User
+// Delete User — hard delete: row is removed from the collection so the
+// email becomes available again. Old soft-delete behavior left the row
+// (with isDeleted:true) and the unique email index still blocked re-signups.
 const deleteUser = async (userId: string) => {
-  const user = await User.findByIdAndUpdate(
-    userId,
-    { isDeleted: true },
-    { new: true, runValidators: true },
-  );
+  const user = await User.findByIdAndDelete(userId);
 
   if (!user) {
     throw new AppError(404, 'User is not found!');

@@ -14,7 +14,7 @@ export interface IBooking extends Document {
 // Booking Schema
 const BookingSchema: Schema = new Schema(
   {
-    ownerId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    ownerId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: false },
     businessId: { type: mongoose.Schema.Types.ObjectId, ref: 'Business', required: true },
     name: { type: String, required: true },
     phone: { type: String, required: true },

@@ -1,3 +1,4 @@
+import bcrypt from 'bcrypt';
 import { Request } from 'express';
 import { JwtPayload } from 'jsonwebtoken';
 import { Types } from 'mongoose';
@@ -37,7 +38,6 @@ const registerBusiness = async (payload: TBusiness) => {
     throw new AppError(500, 'failed to create Business');
   }
 
-  try {
     sendEmail({
       email: isOwner?.email,
       subject: `Business Listing Approved – Desi Tracker`,
@@ -45,22 +45,17 @@ const registerBusiness = async (payload: TBusiness) => {
         `Business Listing Approved – Desi Tracker`,
         result?.businessName,
       ),
+    }).catch(emailError => {
+      console.error('Failed to send email to owner:', emailError);
     });
-  } catch (emailError) {
-    console.error('Failed to send email to owner:', emailError);
-    // Optionally: log to monitoring service, but don't throw
-  }
 
-  try {
     sendEmail({
       email: config.adminEmail,
       subject: `Let's Welcome a new business: ${result.businessName} `,
       message: `${result?.businessName} is registered to your application. Owner name is: ${isOwner?.name}`,
+    }).catch(emailError => {
+      console.error('Failed to send email to admin:', emailError);
     });
-  } catch (emailError) {
-    console.error('Failed to send email to admin:', emailError);
-    // Optionally: log to monitoring service, but don't throw
-  }
 
   return result;
 };
@@ -333,7 +328,8 @@ const getAllBusiness = async (query: Record<string, unknown>) => {
 };
 
 const getSingleBusiness = async (slug: string, req: Request) => {
-  const result = await Business.findOne({ slug }).populate([
+  const query = Types.ObjectId.isValid(slug) ? { $or: [{ _id: slug }, { slug }] } : { slug };
+  const result = await Business.findOne(query).populate([
     { path: 'owner', model: 'User' },
     { path: 'category', model: 'Category' },
     { path: 'subCategory', model: 'Subcategory' },
@@ -516,6 +512,34 @@ const getAllBusinessListings = async (query: Record<string, unknown>) => {
   };
 };
 
+const setManagerPin = async (businessId: string, pin: string) => {
+  const raw = (pin || '').trim();
+  if (!/^\d{4,8}$/.test(raw)) {
+    throw new AppError(400, 'PIN must be 4-8 digits');
+  }
+  const hashed = await bcrypt.hash(raw, 10);
+  const updated = await Business.findByIdAndUpdate(
+    businessId,
+    { managerPin: hashed },
+    { new: true }
+  );
+  if (!updated) throw new AppError(404, 'Business not found');
+  return { ok: true };
+};
+
+const verifyManagerPin = async (businessId: string, pin: string) => {
+  const raw = (pin || '').trim();
+  if (!raw) throw new AppError(400, 'PIN is required');
+  const biz = await Business.findById(businessId).select('+managerPin');
+  if (!biz) throw new AppError(404, 'Business not found');
+  if (!biz.managerPin) {
+    throw new AppError(400, 'Manager PIN not configured for this business');
+  }
+  const ok = await bcrypt.compare(raw, biz.managerPin);
+  if (!ok) throw new AppError(401, 'Incorrect PIN');
+  return { ok: true };
+};
+
 export const BusinessServices = {
   registerBusiness,
   updateBusiness,
@@ -523,4 +547,6 @@ export const BusinessServices = {
   getSingleBusiness,
   deleteBusiness,
   getAllBusinessListings,
+  setManagerPin,
+  verifyManagerPin,
 };

@@ -96,7 +96,7 @@ const forgotPassword = async ({ email }: { email: string }) => {
 
   console.log("user", user)
   // Send email using your sendEmail function
-  sendEmail({
+  await sendEmail({
     email: user.email,
     subject: `${config.companyName} Password Recovery`,
     message: emailContent,

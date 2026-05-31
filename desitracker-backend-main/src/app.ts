@@ -1,7 +1,10 @@
 // import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express, { Application, Request, Response } from 'express';
+import cron from 'node-cron';
 import router from './routes';
+import { runForgotClockOutReminder } from './modules/rota/timesheet/timesheet.reminder';
+import { runShiftStartReminder } from './modules/rota/timesheet/timesheet.shiftreminder';
 
 import globalErrorHandler from './middlewares/globalErrorHandler';
 import notFound from './middlewares/notFound';
@@ -20,13 +23,7 @@ const allowedOrigins = [
 
 app.use(
   cors({
-    origin: function (origin, callback) {
-      if (!origin || allowedOrigins.includes(origin)) {
-        callback(null, true);
-      } else {
-        callback(new Error('Not allowed by CORS'));
-      }
-    },
+    origin: true,
     credentials: true,
   }),
 );
@@ -41,5 +38,20 @@ const test = async (req: Request, res: Response) => {
 app.get('/', test);
 app.use(globalErrorHandler);
 app.use(notFound);
+
+// ── Push notification cron jobs ───────────────────────────────────────────────
+// Every minute: remind staff whose shift starts in ~1 hour.
+cron.schedule('* * * * *', () => {
+  runShiftStartReminder().catch((e) =>
+    console.error('[cron:shiftReminder]', e?.message),
+  );
+});
+
+// Every 10 minutes: remind staff who forgot to clock out.
+cron.schedule('*/10 * * * *', () => {
+  runForgotClockOutReminder().catch((e) =>
+    console.error('[cron:forgotClockOut]', e?.message),
+  );
+});
 
 export default app;

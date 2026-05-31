@@ -19,7 +19,11 @@ router.post(
   UserControllers.registerUser,
 );
 
-router.get('/me', auth(USER_ROLE.USER, USER_ROLE.ADMIN, USER_ROLE.BUSINESS_OWNER), UserControllers.getMe);
+router.get(
+  '/me',
+  auth(USER_ROLE.USER, USER_ROLE.ADMIN, USER_ROLE.BUSINESS_OWNER, USER_ROLE.STAFF),
+  UserControllers.getMe,
+);
 
 router.get('/', UserControllers.getUsers);
 
@@ -27,7 +31,7 @@ router.get('/:id', UserControllers.getUserDetails);
 
 router.put(
   '/:id',
-  auth(USER_ROLE.USER, USER_ROLE.ADMIN, USER_ROLE.BUSINESS_OWNER),
+  auth(USER_ROLE.USER, USER_ROLE.ADMIN, USER_ROLE.BUSINESS_OWNER, USER_ROLE.STAFF),
   UserControllers.updateUser,
 );
 
@@ -36,6 +40,13 @@ router.delete(
   '/:id',
   auth(USER_ROLE.ADMIN),
   UserControllers.deleteUser,
+);
+
+// Owner/staff saves their Expo push token.
+router.put(
+  '/me/push-token',
+  auth(USER_ROLE.USER, USER_ROLE.ADMIN, USER_ROLE.BUSINESS_OWNER, USER_ROLE.STAFF),
+  UserControllers.savePushToken,
 );
 
 export const UserRoutes = router;

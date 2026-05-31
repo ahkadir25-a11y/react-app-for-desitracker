@@ -15,4 +15,8 @@ router.get('/', shift_controller_1.RotaShiftController.getAll);
 router.get('/:id', shift_controller_1.RotaShiftController.getById);
 router.patch('/:id', shift_controller_1.RotaShiftController.update);
 router.delete('/:id', shift_controller_1.RotaShiftController.remove);
+// Absence cover endpoints. Register before any wildcard would shadow them.
+router.get('/:id/cover-options', shift_controller_1.RotaShiftController.availableForCover);
+router.post('/:id/request-cover', shift_controller_1.RotaShiftController.requestCover);
+router.post('/:id/assign-cover', shift_controller_1.RotaShiftController.assignCover);
 exports.RotaShiftRoutes = router;

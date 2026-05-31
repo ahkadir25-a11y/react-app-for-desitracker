@@ -42,8 +42,67 @@ async function ensureNoOverlap(args: {
   if (args.excludeId) filter._id = { $ne: new Types.ObjectId(args.excludeId) };
 
   const clash = await RotaShift.findOne(filter).select('_id startAt endAt');
-  if (clash) throw new AppError(409, 'Employee already has a shift that overlaps this time range');
+  if (clash) {
+    const fmt = (d: Date) =>
+      `${d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} ${d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`;
+    throw new AppError(
+      409,
+      `Conflict: this employee already has a shift ${fmt(new Date(clash.startAt))} – ${fmt(new Date(clash.endAt))}. Pick a different time or reassign.`,
+    );
+  }
 }
+
+// ─── NEW: Check if this shift would push the employee over the weekly hour limit ───────
+// Calculates all existing shifts the employee has in the same Mon–Sun week
+// and throws a warning if total would exceed maxHoursPerWeek (default: 40).
+async function ensureNoOvertimeRisk(args: {
+  business: string;
+  employee: string;
+  startAt: Date;
+  endAt: Date;
+  excludeId?: string;
+  maxHoursPerWeek?: number;
+}) {
+  const MAX_HOURS = args.maxHoursPerWeek ?? 40;
+
+  // Find the Monday (start) and Sunday (end) of the week containing startAt
+  const day       = args.startAt.getDay(); // 0=Sun, 1=Mon, ..., 6=Sat
+  const diffToMon = (day === 0 ? -6 : 1 - day); // days back to Monday
+  const weekStart = new Date(args.startAt);
+  weekStart.setDate(weekStart.getDate() + diffToMon);
+  weekStart.setHours(0, 0, 0, 0);
+  const weekEnd = new Date(weekStart);
+  weekEnd.setDate(weekEnd.getDate() + 7);
+
+  const filter: FilterQuery<IRotaShift> = {
+    business: args.business,
+    employee: new Types.ObjectId(args.employee),
+    isDeleted: false,
+    status:   { $ne: 'CANCELLED' },
+    startAt:  { $gte: weekStart },
+    endAt:    { $lte: weekEnd },
+  };
+  if (args.excludeId) filter._id = { $ne: new Types.ObjectId(args.excludeId) };
+
+  const existingShifts = await RotaShift.find(filter).select('startAt endAt');
+
+  // Sum existing scheduled minutes
+  const existingMinutes = existingShifts.reduce((sum: number, s: any) => {
+    return sum + (s.endAt.getTime() - s.startAt.getTime()) / 60000;
+  }, 0);
+
+  // Add the new shift duration
+  const newShiftMinutes = (args.endAt.getTime() - args.startAt.getTime()) / 60000;
+  const totalHours = (existingMinutes + newShiftMinutes) / 60;
+
+  if (totalHours > MAX_HOURS) {
+    throw new AppError(
+      422,
+      `Overtime warning: This shift would schedule this employee for ${totalHours.toFixed(1)} hours this week, exceeding the ${MAX_HOURS}h limit. Remove an existing shift or reduce hours.`
+    );
+  }
+}
+// ────────────────────────────────────────────────────────────────────────────────────
 
 export const RotaShiftService = {
   async create(payload: any) {
@@ -64,6 +123,18 @@ export const RotaShiftService = {
 
     await ensureNoOverlap({ business: dto.business, employee: dto.employee ?? null, startAt: dto.startAt, endAt: dto.endAt });
 
+    // ─── NEW: Overtime protection check before saving ────────────────────────────────
+    // Only runs if an employee is assigned to this shift
+    if (dto.employee) {
+      await ensureNoOvertimeRisk({
+        business: dto.business,
+        employee: dto.employee,
+        startAt:  dto.startAt,
+        endAt:    dto.endAt,
+      });
+    }
+    // ──────────────────────────────────────────────────────────────────────────
+
     const doc = await RotaShift.create({
       business: dto.business,
       employee: dto.employee ?? null,
@@ -76,6 +147,55 @@ export const RotaShiftService = {
       status: dto.status ?? 'DRAFT',
       isDeleted: false,
     });
+
+    // ─── NEW: 2-Month Recurring Shift Engine ───────────────────────────────────────
+    // If repeatWeeklyFor is set (1-8 weeks), auto-generate identical shifts
+    // for each subsequent week. Each copy also runs the overlap &
+    // overtime checks so the auto-schedule is always conflict-free.
+    const repeatWeeks = typeof payload?.repeatWeeklyFor === 'number'
+      ? Math.min(Math.max(Math.floor(payload.repeatWeeklyFor), 0), 8) // clamp 0–8
+      : 0;
+
+    if (repeatWeeks > 0) {
+      const MS_PER_WEEK = 7 * 24 * 60 * 60 * 1000;
+
+      for (let week = 1; week <= repeatWeeks; week++) {
+        const repeatStart = new Date(dto.startAt.getTime() + week * MS_PER_WEEK);
+        const repeatEnd   = new Date(dto.endAt.getTime()   + week * MS_PER_WEEK);
+
+        // Run the same safety checks for every future week
+        await ensureNoOverlap({
+          business: dto.business,
+          employee: dto.employee ?? null,
+          startAt:  repeatStart,
+          endAt:    repeatEnd,
+        });
+
+        if (dto.employee) {
+          await ensureNoOvertimeRisk({
+            business: dto.business,
+            employee: dto.employee,
+            startAt:  repeatStart,
+            endAt:    repeatEnd,
+          });
+        }
+
+        // Create the duplicated shift for this week
+        await RotaShift.create({
+          business:     dto.business,
+          employee:     dto.employee ?? null,
+          role:         dto.role,
+          startAt:      repeatStart,
+          endAt:        repeatEnd,
+          breakMinutes: dto.breakMinutes ?? 0,
+          location:     dto.location ?? '',
+          notes:        dto.notes ?? '',
+          status:       dto.status ?? 'DRAFT',
+          isDeleted:    false,
+        });
+      }
+    }
+    // ──────────────────────────────────────────────────────────────────────────
 
     return doc;
   },
@@ -173,6 +293,20 @@ export const RotaShiftService = {
       excludeId: id,
     });
 
+    // ─── NEW: Overtime protection also applies when editing shifts ───────────────
+    // Without this, the owner could extend a shift from 8h to 16h
+    // and the overtime check would never fire.
+    if (nextEmployee) {
+      await ensureNoOvertimeRisk({
+        business,
+        employee: nextEmployee,
+        startAt:  nextStart,
+        endAt:    nextEnd,
+        excludeId: id,
+      });
+    }
+    // ─────────────────────────────────────────────────────────────────────────────
+
     const doc = await RotaShift.findOneAndUpdate(
       { _id: id, business, isDeleted: false },
       {
@@ -199,5 +333,117 @@ export const RotaShiftService = {
     );
     if (!doc) throw new AppError(404, 'Shift not found');
     return doc;
+  },
+
+  // ── ABSENCE COVER ────────────────────────────────────────────────────────
+  // Owner flags a shift as needing cover (assigned staff called in sick etc.)
+  async requestCover(id: string, business: string, payload: any) {
+    const shift = await RotaShift.findOne({ _id: id, business, isDeleted: false });
+    if (!shift) throw new AppError(404, 'Shift not found');
+    if (!shift.employee) throw new AppError(400, 'Shift has no assigned employee');
+
+    shift.coverStatus = 'NEEDS_COVER';
+    shift.coverNote = (payload?.coverNote || '').toString().slice(0, 500);
+    // Preserve the original assignee so the report still knows whose absence
+    // triggered the cover. Only set if not already set (don't overwrite on a
+    // second request).
+    if (!shift.originalEmployee) shift.originalEmployee = shift.employee;
+    await shift.save();
+
+    return shift.populate(['employee', 'role', 'originalEmployee']);
+  },
+
+  // Owner picks a replacement and reassigns. Runs the same overlap + OT
+  // checks as a normal edit so we don't accidentally double-book the cover.
+  async assignCover(id: string, business: string, payload: any) {
+    const newEmployeeId = RotaUtils.requireObjectId(payload?.employee, 'employee');
+    const shift = await RotaShift.findOne({ _id: id, business, isDeleted: false });
+    if (!shift) throw new AppError(404, 'Shift not found');
+
+    const emp = await ensureEmployee(newEmployeeId, business);
+    if (String(emp.role) !== String(shift.role)) {
+      throw new AppError(400, 'Cover employee must have the same role as the shift');
+    }
+
+    await ensureNoOverlap({
+      business,
+      employee: newEmployeeId,
+      startAt: shift.startAt,
+      endAt: shift.endAt,
+      excludeId: id,
+    });
+    await ensureNoOvertimeRisk({
+      business,
+      employee: newEmployeeId,
+      startAt: shift.startAt,
+      endAt: shift.endAt,
+      excludeId: id,
+    });
+
+    if (!shift.originalEmployee && shift.employee) {
+      shift.originalEmployee = shift.employee;
+    }
+    shift.employee = newEmployeeId as any;
+    shift.coverStatus = 'COVERED';
+    await shift.save();
+
+    return shift.populate(['employee', 'role', 'originalEmployee']);
+  },
+
+  // Returns employees eligible to cover the shift:
+  //   • same business, ACTIVE, same role
+  //   • no overlapping shift in the same time window
+  //   • no APPROVED leave that overlaps the shift
+  async availableForCover(id: string, business: string) {
+    const shift = await RotaShift.findOne({ _id: id, business, isDeleted: false });
+    if (!shift) throw new AppError(404, 'Shift not found');
+
+    // Lazy-import to avoid a circular dep with leave.model.
+    const { RotaEmployee } = await import('../employee/employee.model');
+    const { RotaLeave } = await import('../leave/leave.model');
+
+    const sameRoleEmployees = await RotaEmployee.find({
+      business,
+      role: shift.role,
+      status: 'ACTIVE',
+      isDeleted: false,
+      _id: { $ne: shift.employee },
+    });
+
+    if (!sameRoleEmployees.length) return [];
+
+    const employeeIds = sameRoleEmployees.map((e) => e._id);
+
+    // Find overlapping shifts for those employees.
+    const overlapping = await RotaShift.find({
+      business,
+      employee: { $in: employeeIds },
+      isDeleted: false,
+      status: { $ne: 'CANCELLED' },
+      _id: { $ne: shift._id },
+      startAt: { $lt: shift.endAt },
+      endAt:   { $gt: shift.startAt },
+    }).select('employee');
+    const busyIds = new Set(overlapping.map((o) => String(o.employee)));
+
+    // Find approved leave that overlaps.
+    const overlappingLeave = await RotaLeave.find({
+      business,
+      employee: { $in: employeeIds },
+      status: 'APPROVED',
+      isDeleted: false,
+      startDate: { $lte: shift.endAt },
+      endDate:   { $gte: shift.startAt },
+    }).select('employee');
+    const onLeaveIds = new Set(overlappingLeave.map((l) => String(l.employee)));
+
+    return sameRoleEmployees.map((e) => ({
+      ...e.toObject(),
+      _conflict: busyIds.has(String(e._id))
+        ? 'Has overlapping shift'
+        : onLeaveIds.has(String(e._id))
+          ? 'On approved leave'
+          : null,
+    }));
   },
 };

@@ -20,18 +20,87 @@ const OrderItemSchema = new Schema(
     product_category_id: { type: Types.ObjectId, ref: "ProductCategory" },
     product_category_type: { type: String },
     selectedOptions: { type: [OrderItemOptionSchema], default: [] },
+    // Item-level KDS tracking
+    kitchenStatus: {
+      type: String,
+      enum: ["NOT_SENT", "SENT_TO_KITCHEN", "PREPARING", "READY", "SERVED", "VOIDED"],
+      default: "NOT_SENT",
+    },
+    sentToKitchenAt: { type: Date },
+    round: { type: Number, default: 1 },
   },
-  { _id: false }
+  { _id: true } // Need _id to target specific items for updates
+);
+
+// Payment record — one row per tender. Splits create multiple records.
+const PaymentSchema = new Schema(
+  {
+    method: {
+      type: String,
+      enum: ["CASH", "CARD", "MOBILE", "BANK", "OTHER"],
+      required: true,
+    },
+    amount: { type: Number, required: true, min: 0 },
+    tenderedAmount: { type: Number }, // for cash, what customer handed over
+    change: { type: Number, default: 0 },
+    reference: { type: String, default: "" }, // last-4, txn id, bKash trxId, etc.
+    paidBy: { type: Types.ObjectId, ref: "User" },
+    paidByName: { type: String, default: "" },
+    paidAt: { type: Date, default: Date.now },
+    note: { type: String, default: "" },
+  },
+  { _id: true }
+);
+
+// Void request — waiter requests, kitchen / manager decides.
+const VoidRequestSchema = new Schema(
+  {
+    itemId: { type: Types.ObjectId, required: true },
+    itemName: { type: String, default: "" },
+    quantity: { type: Number, default: 1 },
+    reason: { type: String, required: true },
+    requestedBy: { type: Types.ObjectId, ref: "User" },
+    requestedByName: { type: String, default: "" },
+    requestedAt: { type: Date, default: Date.now },
+    status: {
+      type: String,
+      enum: ["PENDING", "APPROVED", "REJECTED"],
+      default: "PENDING",
+    },
+    decidedBy: { type: Types.ObjectId, ref: "User" },
+    decidedByName: { type: String, default: "" },
+    decidedAt: { type: Date },
+    decisionNote: { type: String, default: "" },
+  },
+  { _id: true }
+);
+
+// Table transfer log — audit trail of moves between tables.
+const TableTransferSchema = new Schema(
+  {
+    fromTable: { type: String, required: true },
+    toTable: { type: String, required: true },
+    transferredBy: { type: Types.ObjectId, ref: "User" },
+    transferredByName: { type: String, default: "" },
+    reason: { type: String, default: "" },
+    transferredAt: { type: Date, default: Date.now },
+  },
+  { _id: true }
 );
 
 const OrderSchema = new Schema(
   {
     business_id: { type: Types.ObjectId, ref: "Business", required: true, index: true },
-    user_id: { type: Types.ObjectId, ref: "User", required: true },
+    user_id: { type: Types.ObjectId, ref: "User", required: false },
     businessName: { type: String },
 
     tableNo: { type: String, default: "" },
     notes: { type: String, default: "" },
+
+    // Customer info (all optional per dine-in spec section 6)
+    customerName: { type: String, default: "" },
+    customerPhone: { type: String, default: "" },
+    guestCount: { type: Number, default: 0 },
 
     items: { type: [OrderItemSchema], required: true },
 
@@ -53,6 +122,43 @@ const OrderSchema = new Schema(
       enum: ["pending", "completed", "cancelled"],
       default: "pending",
     },
+
+    orderType: {
+      type: String,
+      enum: ["dine-in", "takeaway", "delivery"],
+      default: "dine-in",
+    },
+
+    // Delivery & Pickup fields
+    deliveryAddress: { type: String, default: "" },
+    deliveryFee: { type: Number, default: 0 },
+    requestedTime: { type: String, default: "" },  // e.g. "ASAP", "6:30 PM"
+
+    kitchenStatus: {
+      type: String,
+      enum: ["NOT_SENT", "SENT_TO_KITCHEN", "COOKING", "READY", "SERVED"],
+      default: "NOT_SENT",
+    },
+
+    paymentStatus: {
+      type: String,
+      enum: ["UNPAID", "PARTIAL", "PAID"],
+      default: "UNPAID",
+    },
+
+    // Payment-related rollups
+    payments: { type: [PaymentSchema], default: [] },
+    amountPaid: { type: Number, default: 0 },
+    grandTotal: { type: Number, default: 0 }, // snapshot of what was owed
+    paidInFullAt: { type: Date },
+
+    // Void / cancel-request tracking
+    voidRequests: { type: [VoidRequestSchema], default: [] },
+
+    // Table transfer history
+    tableTransfers: { type: [TableTransferSchema], default: [] },
+
+    sentToKitchenAt: { type: Date },
   },
   { timestamps: true }
 );

@@ -59,9 +59,9 @@ const userSchema = new mongoose.Schema<TUser, UserModel>(
     role: {
       type: String,
       enum: {
-        values: ['user', 'admin', 'business_owner'],
+        values: ['user', 'admin', 'business_owner', 'staff'],
         message:
-          '{VALUE} is not a valid role. Allowed roles are: user, admin, business_owner.',
+          '{VALUE} is not a valid role. Allowed roles are: user, admin, business_owner, staff.',
       },
       default: 'business_owner',
     },
@@ -70,6 +70,7 @@ const userSchema = new mongoose.Schema<TUser, UserModel>(
     },
     isBlocked: { type: Boolean, default: false },
     isDeleted: { type: Boolean, default: false },
+    expoPushToken: { type: String, default: null },
   },
   {
     timestamps: true,
@@ -85,10 +86,11 @@ const userSchema = new mongoose.Schema<TUser, UserModel>(
 
 // Hash password before save
 userSchema.pre('validate', async function (next) {
-  if (!this.isModified('password')) {
+  const user = this as any;
+  if (!user.isModified('password')) {
     return next();
   }
-  this.password = await hashPassword(this.password);
+  user.password = await hashPassword(user.password);
 
   next();
 });

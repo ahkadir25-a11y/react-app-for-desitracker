@@ -18,6 +18,13 @@ import { FridgeRoutes } from '../modules/fridge/fridge.api'; // Import fridge ro
 import { RotaRoutes } from '../modules/rota/rota.api';
 import { ProductOptionRoutes } from '../modules/product/productOption.api';
 import { OrderRoutes } from '../modules/order/order.api';
+import { InventoryRoutes } from '../modules/inventory/inventory.api';
+import { EODRoutes } from '../modules/eod/eodReport.api';
+import { DineInRoutes } from '../modules/dinein/dinein.api';
+import { ActivityRoutes } from '../modules/activity/activity.api';
+import { TableRoutes } from '../modules/table/table.route';
+import BookingRoutes from '../modules/booking/booking.api';
+import { NotificationRoutes } from '../modules/notification/notification.api';
 
 const router = Router();
 
@@ -95,7 +102,34 @@ const moduleRoutes = [
     path: '/orders',
     route: OrderRoutes,
   },
-
+  {
+    path: '/inventory',
+    route: InventoryRoutes,
+  },
+  {
+    path: '/eod',
+    route: EODRoutes,
+  },
+  {
+    path: '/dinein',
+    route: DineInRoutes,
+  },
+  {
+    path: '/activity',
+    route: ActivityRoutes,
+  },
+  {
+    path: '/tables',
+    route: TableRoutes,
+  },
+  {
+    path: '/booking',
+    route: BookingRoutes,
+  },
+  {
+    path: '/notifications',
+    route: NotificationRoutes,
+  },
 ];
 
 moduleRoutes.forEach((routeObj) => router.use(routeObj.path, routeObj.route));

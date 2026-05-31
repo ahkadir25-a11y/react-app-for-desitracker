@@ -85,4 +85,38 @@ exports.RotaShiftController = {
             next(err);
         }
     }),
+    // ── Absence cover ──────────────────────────────────────────────────────
+    requestCover: (req, res, next) => __awaiter(void 0, void 0, void 0, function* () {
+        try {
+            const business = rota_utils_1.RotaUtils.requireObjectId(req.query.business, 'business');
+            const id = rota_utils_1.RotaUtils.requireObjectId(req.params.id, 'id');
+            const result = yield shift_service_1.RotaShiftService.requestCover(id, business, req.body);
+            res.status(200).json({ success: true, message: 'Cover requested', data: result });
+        }
+        catch (err) {
+            next(err);
+        }
+    }),
+    assignCover: (req, res, next) => __awaiter(void 0, void 0, void 0, function* () {
+        try {
+            const business = rota_utils_1.RotaUtils.requireObjectId(req.query.business, 'business');
+            const id = rota_utils_1.RotaUtils.requireObjectId(req.params.id, 'id');
+            const result = yield shift_service_1.RotaShiftService.assignCover(id, business, req.body);
+            res.status(200).json({ success: true, message: 'Cover assigned', data: result });
+        }
+        catch (err) {
+            next(err);
+        }
+    }),
+    availableForCover: (req, res, next) => __awaiter(void 0, void 0, void 0, function* () {
+        try {
+            const business = rota_utils_1.RotaUtils.requireObjectId(req.query.business, 'business');
+            const id = rota_utils_1.RotaUtils.requireObjectId(req.params.id, 'id');
+            const result = yield shift_service_1.RotaShiftService.availableForCover(id, business);
+            res.status(200).json({ success: true, message: 'Available staff resolved', data: result });
+        }
+        catch (err) {
+            next(err);
+        }
+    }),
 };

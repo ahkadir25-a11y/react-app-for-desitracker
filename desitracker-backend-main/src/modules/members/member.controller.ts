@@ -90,7 +90,7 @@ export const deleteMeController: RequestHandler = async (req, res): Promise<void
 
 // ---------- Wrapped controllers must be Promise<void> and never return Response ----------
 export const verifyBySlugController = handleAsyncRequest(async (req: Request, res: Response): Promise<void> => {
-  const data = await memberService.verifyBySlug(req.params.slug);
+  const data = await memberService.verifyBySlug((req.params.slug as string));
   res.json(data);
 });
 
@@ -186,7 +186,7 @@ export const listDeactivationRequestsController = handleAsyncRequest(async (req:
 });
 
 export const acceptDeactivationRequestController = handleAsyncRequest(async (req: Request, res: Response): Promise<void> => {
-  const id = req.params.id;
+  const id = (req.params.id as string);
   const processedBy = (req.headers['x-api-key'] as string) || undefined;
   const processedNote = typeof req.body?.note === 'string' ? req.body.note : undefined;
 

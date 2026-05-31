@@ -78,7 +78,7 @@ const forgotPassword = (_a) => __awaiter(void 0, [_a], void 0, function* ({ emai
     const emailContent = emailTemplate.replace(/{{reset_link}}/g, resetLink);
     console.log("user", user);
     // Send email using your sendEmail function
-    (0, sendEmail_1.default)({
+    yield (0, sendEmail_1.default)({
         email: user.email,
         subject: `${config_1.default.companyName} Password Recovery`,
         message: emailContent,

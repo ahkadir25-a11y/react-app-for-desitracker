@@ -15,6 +15,8 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const mongoose_1 = __importDefault(require("mongoose"));
 const app_1 = __importDefault(require("./app"));
 const config_1 = __importDefault(require("./config"));
+const socket_1 = require("./utils/socket");
+const cron_1 = require("./utils/cron");
 // import seedSuperAdmin from './app/DB';
 let server;
 function main() {
@@ -26,6 +28,10 @@ function main() {
             server = app_1.default.listen(config_1.default.port, () => {
                 console.log(`app is listening on port ${config_1.default.port}`);
             });
+            // Initialize Socket.IO
+            (0, socket_1.initSocket)(server);
+            // Start background cron jobs (forgot-to-clock-out reminder, etc.)
+            (0, cron_1.startCronJobs)();
         }
         catch (err) {
             console.log(err);

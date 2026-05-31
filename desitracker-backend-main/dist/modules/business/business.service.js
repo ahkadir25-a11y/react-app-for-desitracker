@@ -13,6 +13,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.BusinessServices = void 0;
+const bcrypt_1 = __importDefault(require("bcrypt"));
 const mongoose_1 = require("mongoose");
 const config_1 = __importDefault(require("../../config"));
 const AppError_1 = __importDefault(require("../../errors/AppError"));
@@ -41,28 +42,20 @@ const registerBusiness = (payload) => __awaiter(void 0, void 0, void 0, function
     if (!result) {
         throw new AppError_1.default(500, 'failed to create Business');
     }
-    try {
-        (0, sendEmail_1.default)({
-            email: isOwner === null || isOwner === void 0 ? void 0 : isOwner.email,
-            subject: `Business Listing Approved – Desi Tracker`,
-            message: (0, business_template_1.getBusinessApprovedTemplate)(`Business Listing Approved – Desi Tracker`, result === null || result === void 0 ? void 0 : result.businessName),
-        });
-    }
-    catch (emailError) {
+    (0, sendEmail_1.default)({
+        email: isOwner === null || isOwner === void 0 ? void 0 : isOwner.email,
+        subject: `Business Listing Approved – Desi Tracker`,
+        message: (0, business_template_1.getBusinessApprovedTemplate)(`Business Listing Approved – Desi Tracker`, result === null || result === void 0 ? void 0 : result.businessName),
+    }).catch(emailError => {
         console.error('Failed to send email to owner:', emailError);
-        // Optionally: log to monitoring service, but don't throw
-    }
-    try {
-        (0, sendEmail_1.default)({
-            email: config_1.default.adminEmail,
-            subject: `Let's Welcome a new business: ${result.businessName} `,
-            message: `${result === null || result === void 0 ? void 0 : result.businessName} is registered to your application. Owner name is: ${isOwner === null || isOwner === void 0 ? void 0 : isOwner.name}`,
-        });
-    }
-    catch (emailError) {
+    });
+    (0, sendEmail_1.default)({
+        email: config_1.default.adminEmail,
+        subject: `Let's Welcome a new business: ${result.businessName} `,
+        message: `${result === null || result === void 0 ? void 0 : result.businessName} is registered to your application. Owner name is: ${isOwner === null || isOwner === void 0 ? void 0 : isOwner.name}`,
+    }).catch(emailError => {
         console.error('Failed to send email to admin:', emailError);
-        // Optionally: log to monitoring service, but don't throw
-    }
+    });
     return result;
 });
 const updateBusiness = (slug, payload, decodedUser) => __awaiter(void 0, void 0, void 0, function* () {
@@ -296,7 +289,8 @@ const getAllBusiness = (query) => __awaiter(void 0, void 0, void 0, function* ()
 });
 const getSingleBusiness = (slug, req) => __awaiter(void 0, void 0, void 0, function* () {
     var _a;
-    const result = yield business_model_1.Business.findOne({ slug }).populate([
+    const query = mongoose_1.Types.ObjectId.isValid(slug) ? { $or: [{ _id: slug }, { slug }] } : { slug };
+    const result = yield business_model_1.Business.findOne(query).populate([
         { path: 'owner', model: 'User' },
         { path: 'category', model: 'Category' },
         { path: 'subCategory', model: 'Subcategory' },
@@ -407,6 +401,32 @@ const getAllBusinessListings = (query) => __awaiter(void 0, void 0, void 0, func
         result,
     };
 });
+const setManagerPin = (businessId, pin) => __awaiter(void 0, void 0, void 0, function* () {
+    const raw = (pin || '').trim();
+    if (!/^\d{4,8}$/.test(raw)) {
+        throw new AppError_1.default(400, 'PIN must be 4-8 digits');
+    }
+    const hashed = yield bcrypt_1.default.hash(raw, 10);
+    const updated = yield business_model_1.Business.findByIdAndUpdate(businessId, { managerPin: hashed }, { new: true });
+    if (!updated)
+        throw new AppError_1.default(404, 'Business not found');
+    return { ok: true };
+});
+const verifyManagerPin = (businessId, pin) => __awaiter(void 0, void 0, void 0, function* () {
+    const raw = (pin || '').trim();
+    if (!raw)
+        throw new AppError_1.default(400, 'PIN is required');
+    const biz = yield business_model_1.Business.findById(businessId).select('+managerPin');
+    if (!biz)
+        throw new AppError_1.default(404, 'Business not found');
+    if (!biz.managerPin) {
+        throw new AppError_1.default(400, 'Manager PIN not configured for this business');
+    }
+    const ok = yield bcrypt_1.default.compare(raw, biz.managerPin);
+    if (!ok)
+        throw new AppError_1.default(401, 'Incorrect PIN');
+    return { ok: true };
+});
 exports.BusinessServices = {
     registerBusiness,
     updateBusiness,
@@ -414,4 +434,6 @@ exports.BusinessServices = {
     getSingleBusiness,
     deleteBusiness,
     getAllBusinessListings,
+    setManagerPin,
+    verifyManagerPin,
 };
